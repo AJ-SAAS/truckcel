@@ -8,6 +8,7 @@ import { doc, getDoc, setDoc, serverTimestamp } from "firebase/firestore";
 import { onAuthStateChanged } from "firebase/auth";
 import { uploadDriverFile } from "@/lib/uploadDriverFile";
 import LocationAutocomplete from "@/components/LocationAutocomplete";
+import { notify } from "@/lib/loadActions";
 
 const STEPS = [
   { id: "account", title: "Account Setup", desc: "Basic information" },
@@ -491,6 +492,7 @@ export default function DriverOnboarding() {
       }
 
       await setDoc(doc(db, "drivers", user.uid), dataToSave, { merge: true });
+      notify("driver_onboarded");
 
       alert("✅ Onboarding completed successfully!");
       router.push("/dashboard");

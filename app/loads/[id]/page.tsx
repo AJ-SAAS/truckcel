@@ -5,7 +5,7 @@ import { useEffect, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { doc, getDoc, updateDoc, serverTimestamp, increment } from "firebase/firestore";
 import { auth, db, storage } from "@/lib/firebase";
-import { acceptLoad, acceptErrorMessage } from "@/lib/acceptLoad";
+import { requestLoad, withdrawRequest, confirmCarrier, declineCarrier, loadActionMessage } from "@/lib/loadActions";
 import { ref, uploadBytes, getDownloadURL } from "firebase/storage";
 import { onAuthStateChanged } from "firebase/auth";
 import {
@@ -48,6 +48,7 @@ interface Shipment {
   matchedAt?: any;
   startedAt?: any;
   completedAt?: any;
+  requestedAt?: any;
   podImageUrl?: string;
   podUploadedAt?: any;
   podReceivedBy?: string;
@@ -59,6 +60,7 @@ interface DriverInfo {
   truckType?: string;
   cargoInsured?: boolean;
   insuranceProvider?: string;
+  completedTrips?: number;
 }
 
 const CARGO_LABELS: Record<string, string> = {
@@ -73,8 +75,9 @@ const CARGO_LABELS: Record<string, string> = {
 };
 
 const TIMELINE_STEPS = [
-  { key: "posted", label: "Posted", statuses: ["open", "matched", "in_transit", "delivered"] },
-  { key: "matched", label: "Driver accepted", statuses: ["matched", "in_transit", "delivered"] },
+  { key: "posted", label: "Posted", statuses: ["open", "requested", "matched", "in_transit", "delivered"] },
+  { key: "requested", label: "Carrier requested", statuses: ["requested", "matched", "in_transit", "delivered"] },
+  { key: "matched", label: "Shipper confirmed", statuses: ["matched", "in_transit", "delivered"] },
   { key: "in_transit", label: "In transit", statuses: ["in_transit", "delivered"] },
   { key: "delivered", label: "Delivered", statuses: ["delivered"] },
 ];
@@ -150,6 +153,7 @@ function Field({ label, value }: { label: string; value: React.ReactNode }) {
 function ShipmentTimeline({ load }: { load: Shipment }) {
   const timestampFor: Record<string, any> = {
     posted: load.createdAt,
+    requested: load.requestedAt,
     matched: load.matchedAt,
     in_transit: load.startedAt,
     delivered: load.completedAt,
@@ -281,6 +285,10 @@ function CarrierSection({ driver }: { driver: DriverInfo }) {
           {driver.companyName && (
             <p style={{ fontSize: 13, color: theme.textSecondary, marginTop: 2 }}>{driver.companyName}</p>
           )}
+          <p style={{ fontSize: 12, color: theme.successText, marginTop: 6, display: "flex", alignItems: "center", gap: 4 }}>
+            <Check size={12} /> Verified carrier
+            {driver.completedTrips ? ` · ${driver.completedTrips} completed trips` : ""}
+          </p>
         </div>
 
         {isInsured ? (
@@ -327,6 +335,61 @@ function CarrierSection({ driver }: { driver: DriverInfo }) {
   );
 }
 
+function ActionButton({
+  onClick,
+  disabled,
+  color,
+  outline,
+  children,
+}: {
+  onClick: () => void;
+  disabled?: boolean;
+  color: string;
+  outline?: boolean;
+  children: React.ReactNode;
+}) {
+  return (
+    <button
+      onClick={onClick}
+      disabled={disabled}
+      style={{
+        padding: "13px 28px",
+        background: outline ? "white" : color,
+        color: outline ? color : "white",
+        border: `1px solid ${color}`,
+        borderRadius: 12,
+        fontWeight: 600,
+        fontSize: 15,
+        cursor: disabled ? "not-allowed" : "pointer",
+        opacity: disabled ? 0.6 : 1,
+        display: "flex",
+        alignItems: "center",
+        gap: 8,
+      }}
+    >
+      {children}
+    </button>
+  );
+}
+
+function Notice({ children }: { children: React.ReactNode }) {
+  return (
+    <div
+      style={{
+        marginTop: 24,
+        padding: "14px 18px",
+        background: theme.warningBg,
+        color: theme.warningText,
+        borderRadius: 12,
+        fontSize: 14,
+        textAlign: "center",
+      }}
+    >
+      {children}
+    </div>
+  );
+}
+
 export default function LoadDetailPage() {
   const { id } = useParams();
   const router = useRouter();
@@ -338,6 +401,7 @@ export default function LoadDetailPage() {
   const [updatingStatus, setUpdatingStatus] = useState(false);
   const [uid, setUid] = useState<string | null>(null);
   const [isCarrier, setIsCarrier] = useState(false);
+  const [driverStatus, setDriverStatus] = useState<string | null>(null);
   const [activeImage, setActiveImage] = useState<string | null>(null);
   const [notFound, setNotFound] = useState(false);
 
@@ -358,6 +422,8 @@ export default function LoadDetailPage() {
       const userDoc = await getDoc(doc(db, "users", user.uid));
       if (userDoc.exists() && userDoc.data().role === "driver") {
         setIsCarrier(true);
+        const own = await getDoc(doc(db, "drivers", user.uid));
+        setDriverStatus(own.exists() ? own.data().status : null);
       }
     });
 
@@ -411,19 +477,27 @@ export default function LoadDetailPage() {
     }
   };
 
-  const handleAccept = async () => {
+  // Runs one booking step, shows a friendly error, then reloads the load
+  const runAction = async (fn: (loadId: string, uid: string) => Promise<void>) => {
     if (!uid || !load) return;
     setAccepting(true);
     try {
-      await acceptLoad(load.id, uid);
-      await refreshLoad();
+      await fn(load.id, uid);
     } catch (err) {
       console.error(err);
-      alert(acceptErrorMessage(err));
-      await refreshLoad();
+      alert(loadActionMessage(err));
     } finally {
+      await refreshLoad();
       setAccepting(false);
     }
+  };
+
+  const handleRequest = () => runAction(requestLoad);
+  const handleWithdraw = () => runAction(withdrawRequest);
+  const handleConfirm = () => runAction(confirmCarrier);
+  const handleDecline = () => {
+    if (!window.confirm("Decline this carrier? The load goes back on the board for others.")) return;
+    runAction(declineCarrier);
   };
 
   const handleStartTrip = async () => {
@@ -511,6 +585,8 @@ export default function LoadDetailPage() {
 
   const hasImages = load.imageUrls && load.imageUrls.length > 0;
   const isAssignedDriver = isCarrier && load.carrierId === uid;
+  const isOwner = load.shipperId === uid;
+  const isApproved = driverStatus === "approved";
 
   return (
     <div style={{ minHeight: "100vh", background: theme.page, fontFamily: theme.font, paddingBottom: 60 }}>
@@ -716,29 +792,50 @@ export default function LoadDetailPage() {
         </Section>
 
         {/* Actions */}
-        {isCarrier && load.status === "open" && (
+        {/* Carrier: request an open load */}
+        {isCarrier && load.status === "open" && isApproved && (
           <div style={{ display: "flex", justifyContent: "center", marginTop: 24 }}>
-            <button
-              onClick={handleAccept}
-              disabled={accepting}
-              style={{
-                padding: "13px 32px",
-                background: accepting ? "#93c5fd" : theme.accent,
-                color: "white",
-                border: "none",
-                borderRadius: 12,
-                fontWeight: 600,
-                fontSize: 15,
-                cursor: accepting ? "not-allowed" : "pointer",
-                display: "flex",
-                alignItems: "center",
-                gap: 8,
-              }}
-            >
+            <ActionButton onClick={handleRequest} disabled={accepting} color={theme.accent}>
               <Check size={16} />
-              {accepting ? "Accepting..." : "Accept this load"}
-            </button>
+              {accepting ? "Sending..." : "Request this load"}
+            </ActionButton>
           </div>
+        )}
+
+        {isCarrier && load.status === "open" && !isApproved && (
+          <Notice>
+            Your carrier account is being verified. You can request loads once we&apos;ve checked your
+            licence and insurance.
+          </Notice>
+        )}
+
+        {/* Carrier: waiting on the shipper */}
+        {isAssignedDriver && load.status === "requested" && (
+          <>
+            <Notice>Request sent. We&apos;ve emailed the shipper. You&apos;ll get an email when they answer.</Notice>
+            <div style={{ display: "flex", justifyContent: "center", marginTop: 12 }}>
+              <ActionButton onClick={handleWithdraw} disabled={accepting} color="#6b7280" outline>
+                {accepting ? "Withdrawing..." : "Withdraw request"}
+              </ActionButton>
+            </div>
+          </>
+        )}
+
+        {/* Shipper: confirm or decline the carrier */}
+        {isOwner && load.status === "requested" && (
+          <>
+            <Notice>A carrier wants this load. Check their details above, then confirm or decline.</Notice>
+            <div style={{ display: "flex", justifyContent: "center", gap: 12, marginTop: 12 }}>
+              <ActionButton onClick={handleDecline} disabled={accepting} color={theme.danger} outline>
+                <X size={16} />
+                Decline
+              </ActionButton>
+              <ActionButton onClick={handleConfirm} disabled={accepting} color={theme.success}>
+                <Check size={16} />
+                {accepting ? "Confirming..." : "Confirm carrier"}
+              </ActionButton>
+            </div>
+          </>
         )}
 
         {isAssignedDriver && load.status === "matched" && (

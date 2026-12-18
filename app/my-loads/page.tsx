@@ -42,6 +42,7 @@ const CARGO_LABELS: Record<string, string> = {
 
 const STATUS_STYLES: Record<string, { bg: string; color: string }> = {
   open: { bg: "#ecfdf5", color: "#047857" },
+  requested: { bg: "#fff7ed", color: "#c2410c" },
   matched: { bg: "#eff6ff", color: "#1d4ed8" },
   in_transit: { bg: "#fffbeb", color: "#b45309" },
   delivered: { bg: "#f1f5f9", color: "#475569" },
@@ -247,7 +248,7 @@ export default function MyLoadsPage() {
                           textTransform: "capitalize",
                         }}
                       >
-                        {load.status.replace("_", " ")}
+                        {load.status === "requested" ? "confirm carrier" : load.status.replace("_", " ")}
                       </span>
                     </div>
 

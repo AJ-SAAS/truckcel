@@ -4,7 +4,7 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { auth, db } from "@/lib/firebase";
-import { acceptLoad, acceptErrorMessage } from "@/lib/acceptLoad";
+import { requestLoad, loadActionMessage } from "@/lib/loadActions";
 import {
   collection,
   query,
@@ -12,6 +12,7 @@ import {
   orderBy,
   onSnapshot,
   doc,
+  getDoc,
   updateDoc,
   serverTimestamp,
 } from "firebase/firestore";
@@ -91,6 +92,7 @@ export default function BrowseLoadsPage() {
   const [loading, setLoading] = useState(true);
   const [acceptingId, setAcceptingId] = useState<string | null>(null);
   const [uid, setUid] = useState<string | null>(null);
+  const [isApproved, setIsApproved] = useState(false);
 
   // Filters
   const [filterFrom, setFilterFrom] = useState("");
@@ -104,6 +106,9 @@ export default function BrowseLoadsPage() {
         return;
       }
       setUid(user.uid);
+      getDoc(doc(db, "drivers", user.uid))
+        .then((snap) => setIsApproved(snap.exists() && snap.data().status === "approved"))
+        .catch(() => setIsApproved(false));
 
       const q = query(
         collection(db, "shipments"),
@@ -160,10 +165,11 @@ export default function BrowseLoadsPage() {
     setAcceptingId(loadId);
 
     try {
-      await acceptLoad(loadId, uid);
+      await requestLoad(loadId, uid);
+      alert("Request sent. We've emailed the shipper. You'll hear back by email.");
     } catch (err) {
       console.error(err);
-      alert(acceptErrorMessage(err));
+      alert(loadActionMessage(err));
     } finally {
       setAcceptingId(null);
     }
@@ -481,7 +487,8 @@ export default function BrowseLoadsPage() {
                     <div style={{ display: "flex", flexDirection: "column", gap: 8, marginTop: 14 }}>
                       <button
                         onClick={() => handleAcceptLoad(load.id)}
-                        disabled={acceptingId === load.id}
+                        disabled={acceptingId === load.id || !isApproved}
+                        title={isApproved ? "" : "Your account is still being verified"}
                         style={{
                           background: theme.accent,
                           color: "white",
@@ -490,11 +497,15 @@ export default function BrowseLoadsPage() {
                           padding: "10px 18px",
                           fontSize: 13,
                           fontWeight: 600,
-                          cursor: acceptingId === load.id ? "not-allowed" : "pointer",
-                          opacity: acceptingId === load.id ? 0.7 : 1,
+                          cursor: acceptingId === load.id || !isApproved ? "not-allowed" : "pointer",
+                          opacity: acceptingId === load.id || !isApproved ? 0.6 : 1,
                         }}
                       >
-                        {acceptingId === load.id ? "Accepting..." : "Accept load"}
+                        {!isApproved
+                          ? "Pending verification"
+                          : acceptingId === load.id
+                          ? "Sending..."
+                          : "Request load"}
                       </button>
 
                       <button

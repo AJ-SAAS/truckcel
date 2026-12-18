@@ -96,20 +96,49 @@ service cloud.firestore {
         // 2. Shipper cancels their own load before pickup
         || (
           resource.data.shipperId == request.auth.uid
-          && resource.data.status in ["open", "matched"]
+          && resource.data.status in ["open", "requested", "matched"]
           && request.resource.data.status == "cancelled"
           && onlyChanged(["status", "updatedAt"])
         )
 
-        // 3. Approved carrier accepts an OPEN load.
-        //    Because the rule checks the current status is "open",
-        //    a second carrier accepting the same load is rejected.
+        // 3. Approved carrier REQUESTS an open load.
+        //    The rule checks the load is still "open", so if two carriers
+        //    click at the same moment, the second one is rejected.
         || (
           isApprovedDriver()
           && resource.data.status == "open"
-          && request.resource.data.status == "matched"
+          && request.resource.data.status == "requested"
           && request.resource.data.carrierId == request.auth.uid
-          && onlyChanged(["status", "carrierId", "carrier", "matchedAt", "updatedAt"])
+          && onlyChanged(["status", "carrierId", "carrier", "requestedAt", "updatedAt"])
+        )
+
+        // 3b. Carrier withdraws their request before the shipper answers
+        || (
+          resource.data.carrierId == request.auth.uid
+          && resource.data.status == "requested"
+          && request.resource.data.status == "open"
+          && !("carrierId" in request.resource.data)
+          && !("carrier" in request.resource.data)
+          && onlyChanged(["status", "carrierId", "carrier", "updatedAt"])
+        )
+
+        // 3c. Shipper CONFIRMS the carrier
+        || (
+          resource.data.shipperId == request.auth.uid
+          && resource.data.status == "requested"
+          && request.resource.data.status == "matched"
+          && onlyChanged(["status", "matchedAt", "updatedAt"])
+        )
+
+        // 3d. Shipper DECLINES the carrier. Load goes back on the board.
+        || (
+          resource.data.shipperId == request.auth.uid
+          && resource.data.status == "requested"
+          && request.resource.data.status == "open"
+          && !("carrierId" in request.resource.data)
+          && !("carrier" in request.resource.data)
+          && request.resource.data.lastDeclinedCarrierId == resource.data.carrierId
+          && onlyChanged(["status", "carrierId", "carrier", "lastDeclinedCarrierId", "updatedAt"])
         )
 
         // 4. Assigned carrier starts the trip

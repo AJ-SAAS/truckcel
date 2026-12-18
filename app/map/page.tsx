@@ -52,6 +52,7 @@ function getCoordsForCity(city: string): [number, number] | null {
 
 const STATUS_COLORS: Record<string, string> = {
   open: "#3b82f6",
+  requested: "#f97316",
   matched: "#10b981",
   in_transit: "#f59e0b",
   delivered: "#6b7280",

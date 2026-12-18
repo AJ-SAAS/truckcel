@@ -48,7 +48,8 @@ const theme = {
 
 const STATUS_COLORS: Record<string, { bg: string; color: string; label: string }> = {
   open: { bg: "#eff6ff", color: "#1d4ed8", label: "Open" },
-  matched: { bg: "#f0fdf4", color: "#15803d", label: "Matched" },
+  requested: { bg: "#fff7ed", color: "#c2410c", label: "Needs confirmation" },
+  matched: { bg: "#f0fdf4", color: "#15803d", label: "Booked" },
   in_transit: { bg: "#fffbeb", color: "#b45309", label: "In transit" },
   delivered: { bg: "#f0fdf4", color: "#15803d", label: "Delivered" },
   cancelled: { bg: "#fef2f2", color: "#b91c1c", label: "Cancelled" },
@@ -243,7 +244,7 @@ function ShipperDashboard({ uid }: { uid: string }) {
   const stats = {
     total: shipments.length,
     open: shipments.filter((s) => s.status === "open").length,
-    inTransit: shipments.filter((s) => s.status === "in_transit" || s.status === "matched").length,
+    inTransit: shipments.filter((s) => ["requested", "matched", "in_transit"].includes(s.status)).length,
     delivered: shipments.filter((s) => s.status === "delivered").length,
   };
 
@@ -355,10 +356,29 @@ function ShipperDashboard({ uid }: { uid: string }) {
   );
 }
 
+function VerificationBanner({ children }: { children: React.ReactNode }) {
+  return (
+    <div
+      style={{
+        background: "#fffbeb",
+        color: "#b45309",
+        border: "1px solid #fde68a",
+        borderRadius: 12,
+        padding: "14px 18px",
+        fontSize: 14,
+        marginBottom: 20,
+      }}
+    >
+      {children}
+    </div>
+  );
+}
+
 // ── DRIVER / CARRIER DASHBOARD ──────────────────────────────────────────────
 function DriverDashboard({ uid }: { uid: string }) {
   const router = useRouter();
   const [profile, setProfile] = useState<DriverProfile | null>(null);
+  const [profileChecked, setProfileChecked] = useState(false);
   const [myLoads, setMyLoads] = useState<Shipment[]>([]);
   const [openLoads, setOpenLoads] = useState<Shipment[]>([]);
   const [loading, setLoading] = useState(true);
@@ -366,6 +386,7 @@ function DriverDashboard({ uid }: { uid: string }) {
   useEffect(() => {
     if (!uid) return;
     const unsub = onSnapshot(doc(db, "drivers", uid), (snap) => {
+      setProfileChecked(true);
       if (snap.exists()) {
         const data = snap.data();
         setProfile({
@@ -404,12 +425,27 @@ function DriverDashboard({ uid }: { uid: string }) {
   const stats = {
     completed: profile?.completedTrips ?? 0,
     rating: profile?.rating ?? 0,
-    active: myLoads.filter((s) => s.status === "in_transit" || s.status === "matched").length,
+    active: myLoads.filter((s) => ["requested", "matched", "in_transit"].includes(s.status)).length,
     open: openLoads.length,
   };
 
   return (
     <div>
+      {profileChecked && !profile && (
+        <VerificationBanner>
+          Finish your carrier profile so we can verify you.{" "}
+          <a href="/onboarding/driver" style={{ color: "inherit", fontWeight: 600 }}>
+            Finish setup →
+          </a>
+        </VerificationBanner>
+      )}
+      {profile && profile.status !== "approved" && (
+        <VerificationBanner>
+          We&apos;re checking your licence and insurance. You can browse loads now, and request them once
+          you&apos;re verified. We&apos;ll be in touch if we need anything.
+        </VerificationBanner>
+      )}
+
       <div style={{ display: "grid", gridTemplateColumns: "repeat(4, 1fr)", gap: 12, marginBottom: 24 }}>
         <StatCard icon={<CircleCheck size={18} />} iconColor="#15803d" label="Completed trips" value={stats.completed} />
         <StatCard
