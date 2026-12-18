@@ -49,7 +49,7 @@ export default function Home() {
           <div className="hero-copy">
             <div className="eyebrow">
               <span className="eyebrow-dot" />
-              214 routes with open capacity
+              Direct road freight across Europe
             </div>
 
             <h1>
@@ -58,18 +58,6 @@ export default function Home() {
               <span>goes direct.</span>
               <span className="muted">No warehouse. No detour.</span>
             </h1>
-
-            <div className="proof">
-              <div className="avatars">
-                <div className="avatar">MK</div>
-                <div className="avatar">SB</div>
-                <div className="avatar">TV</div>
-              </div>
-              <div>
-                <strong>850+ verified carriers</strong>
-                <span>Already moving across Europe</span>
-              </div>
-            </div>
 
             <p className="hero-lead">
               FTLcargo matches your shipment with a verified truck already heading your way.
@@ -156,8 +144,8 @@ export default function Home() {
             <div className="visual-tag">
               <div className="tag-icon">✓</div>
               <div>
-                <strong>850+ verified carriers</strong>
-                <span>Already moving across Europe</span>
+                <strong>Verified carriers only</strong>
+                <span>Every carrier is checked before they can take a load</span>
               </div>
             </div>
 
@@ -288,17 +276,6 @@ export default function Home() {
                 <button className="button button-dark" onClick={() => router.push("/register")}>
                   Join as a carrier <span>→</span>
                 </button>
-
-                <div className="stats">
-                  <div className="stat">
-                    <strong>850+</strong>
-                    <span>Verified carriers</span>
-                  </div>
-                  <div className="stat">
-                    <strong>214</strong>
-                    <span>Open routes this week</span>
-                  </div>
-                </div>
               </div>
 
               <div className="capacity">
@@ -350,8 +327,8 @@ export default function Home() {
               </div>
               <div className="trust-card">
                 <div className="trust-icon">⌁</div>
-                <h3>Live shipment visibility</h3>
-                <p>Know where your freight is from pickup through delivery.</p>
+                <h3>Clear shipment status</h3>
+                <p>See when your load is accepted, picked up and delivered.</p>
               </div>
               <div className="trust-card">
                 <div className="trust-icon">▣</div>

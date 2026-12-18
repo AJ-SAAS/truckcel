@@ -4,6 +4,7 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { auth, db } from "@/lib/firebase";
+import { acceptLoad, acceptErrorMessage } from "@/lib/acceptLoad";
 import {
   collection,
   query,
@@ -159,14 +160,10 @@ export default function BrowseLoadsPage() {
     setAcceptingId(loadId);
 
     try {
-      await updateDoc(doc(db, "shipments", loadId), {
-        status: "matched",
-        carrierId: uid,
-        matchedAt: serverTimestamp(),
-        updatedAt: serverTimestamp(),
-      });
+      await acceptLoad(loadId, uid);
     } catch (err) {
       console.error(err);
+      alert(acceptErrorMessage(err));
     } finally {
       setAcceptingId(null);
     }

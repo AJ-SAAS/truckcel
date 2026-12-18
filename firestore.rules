@@ -1,0 +1,136 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ---------- helpers ----------
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function isSelf(uid) {
+      return signedIn() && request.auth.uid == uid;
+    }
+
+    function role() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role;
+    }
+
+    // A carrier is verified only when YOU set drivers/{uid}.status = "approved"
+    // in the Firebase console. Drivers can never set this themselves.
+    function isApprovedDriver() {
+      let d = /databases/$(database)/documents/drivers/$(request.auth.uid);
+      return signedIn()
+        && role() == "driver"
+        && exists(d)
+        && get(d).data.status == "approved";
+    }
+
+    // Only these keys changed in this update
+    function onlyChanged(keys) {
+      return request.resource.data.diff(resource.data).affectedKeys().hasOnly(keys);
+    }
+
+    function unchanged(key) {
+      return !(key in request.resource.data.diff(resource.data).affectedKeys());
+    }
+
+    // ---------- users ----------
+    match /users/{userId} {
+      allow read: if isSelf(userId);
+
+      allow create: if isSelf(userId)
+        && request.resource.data.role in ["driver", "shipper"];
+
+      // Role can't be switched after sign-up
+      allow update: if isSelf(userId) && unchanged("role");
+
+      allow delete: if false;
+    }
+
+    // ---------- drivers (private: licence, insurance, documents) ----------
+    match /drivers/{driverId} {
+      allow read: if isSelf(driverId);
+
+      // New profiles always start as pending review
+      allow create: if isSelf(driverId)
+        && request.resource.data.status == "pending_review";
+
+      // Drivers can edit their profile but never their review status,
+      // rating or completed trips count (except +1 on delivery, below)
+      allow update: if isSelf(driverId)
+        && unchanged("status")
+        && unchanged("rating")
+        && (
+          unchanged("completedTrips")
+          || request.resource.data.completedTrips
+               == resource.data.get("completedTrips", 0) + 1
+        );
+
+      allow delete: if false;
+    }
+
+    // ---------- shipments ----------
+    match /shipments/{shipmentId} {
+
+      // Logged-in users only. Not public any more.
+      allow read: if signedIn();
+
+      // Shippers create their own loads, always as "open" with no carrier
+      allow create: if signedIn()
+        && role() == "shipper"
+        && request.resource.data.shipperId == request.auth.uid
+        && request.resource.data.status == "open"
+        && !("carrierId" in request.resource.data);
+
+      allow update: if
+
+        // 1. Shipper edits their own open load (details + photos)
+        (
+          resource.data.shipperId == request.auth.uid
+          && resource.data.status == "open"
+          && request.resource.data.status == "open"
+          && unchanged("shipperId")
+          && unchanged("carrierId")
+        )
+
+        // 2. Shipper cancels their own load before pickup
+        || (
+          resource.data.shipperId == request.auth.uid
+          && resource.data.status in ["open", "matched"]
+          && request.resource.data.status == "cancelled"
+          && onlyChanged(["status", "updatedAt"])
+        )
+
+        // 3. Approved carrier accepts an OPEN load.
+        //    Because the rule checks the current status is "open",
+        //    a second carrier accepting the same load is rejected.
+        || (
+          isApprovedDriver()
+          && resource.data.status == "open"
+          && request.resource.data.status == "matched"
+          && request.resource.data.carrierId == request.auth.uid
+          && onlyChanged(["status", "carrierId", "carrier", "matchedAt", "updatedAt"])
+        )
+
+        // 4. Assigned carrier starts the trip
+        || (
+          resource.data.carrierId == request.auth.uid
+          && resource.data.status == "matched"
+          && request.resource.data.status == "in_transit"
+          && onlyChanged(["status", "startedAt", "updatedAt"])
+        )
+
+        // 5. Assigned carrier marks delivered (proof of delivery required)
+        || (
+          resource.data.carrierId == request.auth.uid
+          && resource.data.status == "in_transit"
+          && request.resource.data.status == "delivered"
+          && request.resource.data.podImageUrl is string
+          && onlyChanged(["status", "completedAt", "updatedAt",
+                          "podImageUrl", "podUploadedAt", "podReceivedBy"])
+        );
+
+      allow delete: if false;
+    }
+  }
+}

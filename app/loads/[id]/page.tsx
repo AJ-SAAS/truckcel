@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { doc, getDoc, updateDoc, serverTimestamp, increment } from "firebase/firestore";
 import { auth, db, storage } from "@/lib/firebase";
+import { acceptLoad, acceptErrorMessage } from "@/lib/acceptLoad";
 import { ref, uploadBytes, getDownloadURL } from "firebase/storage";
 import { onAuthStateChanged } from "firebase/auth";
 import {
@@ -41,6 +42,7 @@ interface Shipment {
   status: string;
   shipperId: string;
   carrierId?: string;
+  carrier?: DriverInfo;
   imageUrls?: string[];
   createdAt?: any;
   matchedAt?: any;
@@ -378,11 +380,10 @@ export default function LoadDetailPage() {
           }
 
           // Fetch the assigned carrier's info once a driver is matched
-          if (data.carrierId) {
-            const driverSnap = await getDoc(doc(db, "drivers", data.carrierId));
-            if (driverSnap.exists()) {
-              setDriver(driverSnap.data() as DriverInfo);
-            }
+          // (Saved on the load when the carrier accepts. The full driver
+          // profile is private, so shippers can't read it directly.)
+          if (data.carrier) {
+            setDriver(data.carrier as DriverInfo);
           }
         } else {
           setNotFound(true);
@@ -414,15 +415,12 @@ export default function LoadDetailPage() {
     if (!uid || !load) return;
     setAccepting(true);
     try {
-      await updateDoc(doc(db, "shipments", load.id), {
-        status: "matched",
-        carrierId: uid,
-        matchedAt: serverTimestamp(),
-        updatedAt: serverTimestamp(),
-      });
+      await acceptLoad(load.id, uid);
       await refreshLoad();
     } catch (err) {
       console.error(err);
+      alert(acceptErrorMessage(err));
+      await refreshLoad();
     } finally {
       setAccepting(false);
     }

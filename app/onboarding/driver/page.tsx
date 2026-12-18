@@ -4,7 +4,7 @@
 import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { auth, db } from "@/lib/firebase";
-import { doc, setDoc, serverTimestamp } from "firebase/firestore";
+import { doc, getDoc, setDoc, serverTimestamp } from "firebase/firestore";
 import { onAuthStateChanged } from "firebase/auth";
 import { uploadDriverFile } from "@/lib/uploadDriverFile";
 import LocationAutocomplete from "@/components/LocationAutocomplete";
@@ -468,10 +468,16 @@ export default function DriverOnboarding() {
         insuranceProvider: formData.insuranceProvider || "",
         insurancePolicyNumber: formData.insurancePolicyNumber || "",
         cargoInsured: !!formData.cargoInsured,
-        status: "pending_review",
-        createdAt: serverTimestamp(),
         updatedAt: serverTimestamp(),
       };
+
+      // Only brand-new profiles get "pending_review". Re-running onboarding
+      // must not reset an approved carrier (and the rules block it anyway).
+      const existing = await getDoc(doc(db, "drivers", user.uid));
+      if (!existing.exists()) {
+        dataToSave.status = "pending_review";
+        dataToSave.createdAt = serverTimestamp();
+      }
 
       // Upload files using the helper
       if (formData.licenseFront) {
