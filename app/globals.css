@@ -825,3 +825,51 @@ footer {
     gap: 8px;
   }
 }
+
+/* ========== New homepage (components/home) ========== */
+
+.home {
+  background: #fff;
+  color: #0e1a30;
+  font-family: Archivo, Arial, sans-serif;
+  font-size: 17px;
+  line-height: 1.5;
+}
+.home h1,
+.home h2,
+.home h3 {
+  font-stretch: 112%;
+  text-wrap: balance;
+}
+.home button,
+.home summary {
+  cursor: pointer;
+}
+.home :focus-visible {
+  outline: 3px solid #ff7a1a;
+  outline-offset: 3px;
+}
+.home input[type="range"] {
+  accent-color: #ff7a1a;
+}
+@keyframes home-road {
+  to { background-position-x: -64px; }
+}
+@keyframes home-ping {
+  0% { transform: scale(1); opacity: 0.7; }
+  100% { transform: scale(2.6); opacity: 0; }
+}
+@keyframes home-relay {
+  0%, 4% { left: 0; }
+  22%, 34% { left: 33.33%; }
+  52%, 64% { left: 66.66%; }
+  84%, 100% { left: 100%; }
+}
+@keyframes home-direct {
+  0%, 4% { left: 0; }
+  58%, 100% { left: 100%; }
+}
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  .home * { animation: none !important; transition: none !important; }
+}

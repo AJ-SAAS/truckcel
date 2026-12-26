@@ -4,9 +4,9 @@ import "./globals.css";
 import ClientHeader from "@/components/ClientHeader";
 
 export const metadata: Metadata = {
-  title: "FTLcargo – Direct Freight Across Europe",
+  title: "FTLCargo | Get paid for the empty space on your truck",
   description:
-    "FTLcargo matches shipments with verified trucks already heading your way. Point-to-point freight across Europe, without unnecessary warehouse transfers.",
+    "Half full, or coming home empty? We look for a load on your route. One stop, every fee shown. No job, no fee.",
 };
 
 export default function RootLayout({
@@ -20,7 +20,7 @@ export default function RootLayout({
         <link rel="preconnect" href="https://fonts.googleapis.com" />
         <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
         <link
-          href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap"
+          href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,100..900&family=Inter:wght@400;500;600;700;800&display=swap"
           rel="stylesheet"
         />
       </head>

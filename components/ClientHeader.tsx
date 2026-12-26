@@ -6,8 +6,8 @@ import Header from "./Header";
 export default function ClientHeader() {
   const pathname = usePathname();
 
-  // Hide global header on the homepage
-  if (pathname === "/") {
+  // The homepage has its own header
+  if (pathname === "/" || pathname === "/shippers") {
     return null;
   }
 
